@@ -1,0 +1,125 @@
+.login-page {
+  display: flex;
+  min-height: 100vh;
+}
+
+.login-page__left {
+  flex: 1;
+  background: #FF4B2B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.login-page__brand h1 {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  margin-bottom: 12px;
+}
+
+.login-page__brand-zuri { color: white; }
+.login-page__brand-stays { color: rgba(255,255,255,0.7); }
+
+.login-page__tagline {
+  color: rgba(255,255,255,0.85);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.login-page__right {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: #ffffff;
+}
+
+.login-page__form-wrap {
+  width: 100%;
+  max-width: 380px;
+}
+
+.login-page__title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1a1a2e;
+  margin-bottom: 6px;
+}
+
+.login-page__subtitle {
+  font-size: 15px;
+  color: #6b7280;
+  margin-bottom: 8px;
+}
+
+.login-page__hint {
+  font-size: 12px;
+  color: #FF4B2B;
+  background: #fff0ee;
+  border: 1px solid #ffd5cd;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 24px;
+}
+
+.login-form { display: flex; flex-direction: column; gap: 18px; }
+.login-form__field { display: flex; flex-direction: column; gap: 6px; }
+
+.login-form__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1a1a2e;
+}
+
+.login-form__input {
+  border: 1.5px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #1a1a2e;
+  transition: border-color 0.2s;
+  background: white;
+}
+
+.login-form__input:focus { border-color: #FF4B2B; outline: none; }
+
+.login-form__error {
+  font-size: 13px;
+  color: #dc2626;
+  background: #fee2e2;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.login-form__btn {
+  background: #FF4B2B;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 12px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s;
+  margin-top: 4px;
+}
+
+.login-form__btn:hover:not(:disabled) { background: #e63e20; }
+.login-form__btn:disabled { opacity: 0.65; cursor: not-allowed; }
+
+.login-page__register {
+  text-align: center;
+  font-size: 13px;
+  color: #6b7280;
+  margin-top: 20px;
+}
+
+.login-page__link { color: #FF4B2B; font-weight: 500; }
+
+@media (max-width: 640px) {
+  .login-page { flex-direction: column; }
+  .login-page__left { min-height: 200px; flex: none; }
+}

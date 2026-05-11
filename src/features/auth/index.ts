@@ -1,0 +1,5 @@
+export { LoginPage } from './pages/LoginPage'
+export { RegisterPage } from './pages/RegisterPage'
+export { DashboardPage } from './pages/DashboardPage'
+export { ProtectedRoute } from './components/ProtectedRoute'
+export { AuthProvider, useAuth } from './context/AuthContext'
