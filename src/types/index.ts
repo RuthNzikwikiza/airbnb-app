@@ -9,8 +9,8 @@ export interface Listing {
   amenities: string[]
   rating: number | null
   hostId: string
-  host?: { id: string; name: string; email: string }
-  photos?: Array<{ url: string; publicId: string }>
+  host?: { id: string; name: string; email: string; avatar?: string | null }
+  photos?: Array<{ id: string; url: string; publicId: string }>
 }
 
 export interface Booking {
@@ -22,7 +22,18 @@ export interface Booking {
   listingId: string
   guestId: string
   listing?: Listing
-  guest?: { id: string; name: string; email: string }
+  guest?: { id: string; name: string; email: string; phone?: string }
+  createdAt?: string
+}
+
+export interface Review {
+  id: string
+  rating: number
+  comment: string
+  userId: string
+  listingId: string
+  createdAt: string
+  user?: { name: string; avatar?: string | null }
 }
 
 export interface User {

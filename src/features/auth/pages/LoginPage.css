@@ -118,7 +118,21 @@
 }
 
 .login-page__link { color: #FF4B2B; font-weight: 500; }
+.login-page__accounts {
+  background: rgba(255,255,255,0.15);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-top: 20px;
+  font-size: 13px;
+  color: rgba(255,255,255,0.9);
+  line-height: 1.8;
+}
+.login-page__accounts p:first-child { font-weight: 600; margin-bottom: 4px; }
 
+.login-page__links {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 16px; font-size: 13px;
+}
 @media (max-width: 640px) {
   .login-page { flex-direction: column; }
   .login-page__left { min-height: 200px; flex: none; }

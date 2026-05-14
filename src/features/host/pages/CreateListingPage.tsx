@@ -1,98 +1,157 @@
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { listingSchema } from '../schemas/listing'
-import type { ListingFormData } from '../schemas/listing'
-import { useCreateListing } from '../hooks/useCreateListing'
+import { z } from 'zod'
+import { api } from '../../../lib/api'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import './CreateListingPage.css'
 
-export function CreateListingPage() {
-  const createListing = useCreateListing()
-  const navigate = useNavigate()
+const schema = z.object({
+  title: z.string().min(5, 'Title must be at least 5 characters'),
+  description: z.string().min(20, 'Description must be at least 20 characters'),
+  location: z.string().min(3, 'Location is required'),
+  pricePerNight: z.number().min(1, 'Price must be at least $1'),
+  guests: z.number().min(1).max(20),
+  type: z.enum(['apartment', 'house', 'villa', 'cabin', 'studio', 'loft']),
+  amenities: z.string().optional(),
+})
 
-  const { register, handleSubmit, formState: { errors } } = useForm<ListingFormData>({
-    resolver: zodResolver(listingSchema),
-    defaultValues: { available: true, category: 'city' },
+type FormData = z.infer<typeof schema>
+
+export function CreateListingPage() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [photos, setPhotos] = useState<File[]>([])
+  const [previews, setPreviews] = useState<string[]>([])
+
+  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { type: 'apartment', guests: 2, pricePerNight: 50 },
   })
 
-  function onSubmit(data: ListingFormData) {
-    const formData = new FormData()
-    formData.append('title', data.title)
-    formData.append('location', data.location)
-    formData.append('pricePerNight', String(data.pricePerNight))
-    formData.append('category', data.category)
-    formData.append('available', String(data.available))
-    formData.append('availableFrom', data.availableFrom)
+  const createListing = useMutation({
+    mutationFn: async (data: FormData) => {
+      // Step 1: Create listing
+      const listing = await api.post<{ id: string }>('/api/v1/listings', {
+        ...data,
+        amenities: data.amenities ? data.amenities.split(',').map(a => a.trim()).filter(Boolean) : [],
+      })
 
-    const fileInput = document.getElementById('image-upload') as HTMLInputElement
-    if (fileInput?.files?.[0]) {
-      formData.append('image', fileInput.files[0])
-    }
+      // Step 2: Upload photos if any
+      if (photos.length > 0) {
+        for (const photo of photos) {
+          const formData = new FormData()
+          formData.append('photo', photo)
+          await api.upload(`/api/v1/listings/${listing.id}/photos`, formData).catch(() => {})
+        }
+      }
 
-    createListing.mutate(formData)
+      return listing
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['listings'] })
+      toast('Listing created!')
+      navigate('/host')
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    if (photos.length + files.length > 5) { toast.error('Maximum 5 photos'); return }
+    const valid = files.filter(f => f.size <= 5 * 1024 * 1024)
+    if (valid.length < files.length) toast.error('Some files exceed 5MB and were skipped')
+    setPhotos(prev => [...prev, ...valid])
+    setPreviews(prev => [...prev, ...valid.map(f => URL.createObjectURL(f))])
+  }
+
+  function removePhoto(index: number) {
+    setPhotos(prev => prev.filter((_, i) => i !== index))
+    setPreviews(prev => prev.filter((_, i) => i !== index))
   }
 
   return (
     <div className="create-listing-page">
       <div className="create-listing-header">
-        <button className="create-listing-back" onClick={() => navigate('/host')}>
-          ← Back
-        </button>
+        <button className="create-listing-back" onClick={() => navigate('/host')}>← Back</button>
         <h1>Create New Listing</h1>
       </div>
 
-      <form className="create-listing-form" onSubmit={handleSubmit(onSubmit)}>
-        <div className="create-listing-field">
-          <label>Title</label>
-          <input {...register('title')} className="create-listing-input" placeholder="Beautiful apartment in Kigali" />
-          {errors.title && <p className="create-listing-error">{errors.title.message}</p>}
-        </div>
+      <form className="create-listing-form" onSubmit={handleSubmit((data) => createListing.mutate(data))}>
 
-        <div className="create-listing-field">
-          <label>Location</label>
-          <input {...register('location')} className="create-listing-input" placeholder="Kigali, Rwanda" />
-          {errors.location && <p className="create-listing-error">{errors.location.message}</p>}
-        </div>
-
-        <div className="create-listing-row">
-          <div className="create-listing-field">
-            <label>Price per night ($)</label>
-            <input
-              type="number"
-              {...register('pricePerNight', { valueAsNumber: true })}
-              className="create-listing-input"
-              placeholder="100"
-            />
-            {errors.pricePerNight && <p className="create-listing-error">{errors.pricePerNight.message}</p>}
-          </div>
-
-          <div className="create-listing-field">
-            <label>Category</label>
-            <select {...register('category')} className="create-listing-input">
-              <option value="city">City</option>
-              <option value="beach">Beach</option>
-              <option value="mountain">Mountain</option>
-              <option value="countryside">Countryside</option>
-            </select>
+        {/* Photos upload */}
+        <div className="create-listing-section">
+          <h2>Photos (up to 5)</h2>
+          <div className="create-listing-photos">
+            {previews.map((p, i) => (
+              <div key={i} className="create-listing-photo-wrap">
+                <img src={p} alt={`Photo ${i + 1}`} className="create-listing-photo" />
+                <button type="button" className="create-listing-photo-remove" onClick={() => removePhoto(i)}>✕</button>
+                {i === 0 && <span className="create-listing-photo-main">Main</span>}
+              </div>
+            ))}
+            {photos.length < 5 && (
+              <label className="create-listing-photo-add">
+                <span>+ Add photo</span>
+                <input type="file" accept="image/*" multiple onChange={handlePhotoChange} style={{ display: 'none' }} />
+              </label>
+            )}
           </div>
         </div>
 
-        <div className="create-listing-field">
-          <label>Available from</label>
-          <input type="date" {...register('availableFrom')} className="create-listing-input" />
-          {errors.availableFrom && <p className="create-listing-error">{errors.availableFrom.message}</p>}
-        </div>
+        {/* Basic info */}
+        <div className="create-listing-section">
+          <h2>Basic information</h2>
 
-        <div className="create-listing-field">
-          <label>
-            <input type="checkbox" {...register('available')} style={{ marginRight: 8 }} />
-            Available for booking
-          </label>
-        </div>
+          <div className="create-listing-field">
+            <label>Title</label>
+            <input {...register('title')} className="create-listing-input" placeholder="Beautiful apartment in Kigali" />
+            {errors.title && <p className="create-listing-error">{errors.title.message}</p>}
+          </div>
 
-        <div className="create-listing-field">
-          <label>Listing image</label>
-          <input type="file" id="image-upload" accept="image/*" className="create-listing-input" />
+          <div className="create-listing-field">
+            <label>Description</label>
+            <textarea {...register('description')} className="create-listing-input create-listing-textarea" placeholder="Describe your place..." rows={4} />
+            {errors.description && <p className="create-listing-error">{errors.description.message}</p>}
+          </div>
+
+          <div className="create-listing-field">
+            <label>Location</label>
+            <input {...register('location')} className="create-listing-input" placeholder="Kigali, Rwanda" />
+            {errors.location && <p className="create-listing-error">{errors.location.message}</p>}
+          </div>
+
+          <div className="create-listing-row">
+            <div className="create-listing-field">
+              <label>Type</label>
+              <select {...register('type')} className="create-listing-input">
+                <option value="apartment">Apartment</option>
+                <option value="house">House</option>
+                <option value="villa">Villa</option>
+                <option value="cabin">Cabin</option>
+                <option value="studio">Studio</option>
+                <option value="loft">Loft</option>
+              </select>
+            </div>
+
+            <div className="create-listing-field">
+              <label>Price per night ($)</label>
+              <input type="number" {...register('pricePerNight', { valueAsNumber: true })} className="create-listing-input" />
+              {errors.pricePerNight && <p className="create-listing-error">{errors.pricePerNight.message}</p>}
+            </div>
+
+            <div className="create-listing-field">
+              <label>Max guests</label>
+              <input type="number" {...register('guests', { valueAsNumber: true })} className="create-listing-input" min={1} max={20} />
+            </div>
+          </div>
+
+          <div className="create-listing-field">
+            <label>Amenities (comma separated)</label>
+            <input {...register('amenities')} className="create-listing-input" placeholder="WiFi, Pool, Parking, AC, Kitchen" />
+          </div>
         </div>
 
         {createListing.isError && (
@@ -100,9 +159,7 @@ export function CreateListingPage() {
         )}
 
         <div className="create-listing-actions">
-          <button type="button" className="create-listing-btn create-listing-btn--secondary" onClick={() => navigate('/host')}>
-            Cancel
-          </button>
+          <button type="button" className="create-listing-btn create-listing-btn--secondary" onClick={() => navigate('/host')}>Cancel</button>
           <button type="submit" className="create-listing-btn create-listing-btn--primary" disabled={createListing.isPending}>
             {createListing.isPending ? 'Creating...' : 'Create Listing'}
           </button>

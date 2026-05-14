@@ -1,7 +1,8 @@
 import { Transition } from '@headlessui/react'
 import { FaTimes } from 'react-icons/fa'
-import { useStore } from '../../../store/StoreContext'
-import { useFavorites } from '../hooks/useFavorites'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useListings } from '../hooks/useListings'
+import { useNavigate } from 'react-router-dom'
 import numeral from 'numeral'
 import './SavedListings.css'
 
@@ -11,9 +12,23 @@ interface SavedListingsProps {
 }
 
 export function SavedListings({ open, onClose }: SavedListingsProps) {
-  const { state } = useStore()
-  const { toggle } = useFavorites()
-  const savedListings = state.listings.filter((l) => state.saved.includes(l.id))
+  const { data } = useListings()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  const { data: saved = [] } = useQuery<string[]>({
+    queryKey: ['saved'],
+    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    staleTime: Infinity,
+  })
+
+  const savedListings = (data?.data ?? []).filter((l) => saved.includes(l.id))
+
+  function removeSaved(id: string) {
+    const updated = saved.filter((x) => x !== id)
+    localStorage.setItem('zuri_saved', JSON.stringify(updated))
+    queryClient.setQueryData(['saved'], updated)
+  }
 
   return (
     <Transition show={open}>
@@ -29,7 +44,7 @@ export function SavedListings({ open, onClose }: SavedListingsProps) {
       >
         <div className="saved-panel">
           <div className="saved-panel__header">
-            <h2>Saved Listings</h2>
+            <h2>Saved Listings ({saved.length})</h2>
             <button className="saved-panel__close" onClick={onClose}><FaTimes /></button>
           </div>
           {savedListings.length === 0 ? (
@@ -39,19 +54,22 @@ export function SavedListings({ open, onClose }: SavedListingsProps) {
             </div>
           ) : (
             <div className="saved-panel__list">
-              {savedListings.map((listing) => (
-                <div key={listing.id} className="saved-item">
-                  <img src={listing.img} alt={listing.title} className="saved-item__img" />
-                  <div className="saved-item__info">
-                    <p className="saved-item__title">{listing.title}</p>
-                    <p className="saved-item__location">{listing.location}</p>
-                    <p className="saved-item__price">{numeral(listing.price).format('$0,0')} / night</p>
+              {savedListings.map((listing) => {
+                const img = listing.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+                return (
+                  <div key={listing.id} className="saved-item" onClick={() => { navigate(`/listings/${listing.id}`); onClose() }}>
+                    <img src={img} alt={listing.title} className="saved-item__img" />
+                    <div className="saved-item__info">
+                      <p className="saved-item__title">{listing.title}</p>
+                      <p className="saved-item__location">{listing.location}</p>
+                      <p className="saved-item__price">{numeral(listing.pricePerNight).format('$0,0')} / night</p>
+                    </div>
+                    <button className="saved-item__remove" onClick={(e) => { e.stopPropagation(); removeSaved(listing.id) }}>
+                      <FaTimes />
+                    </button>
                   </div>
-                  <button className="saved-item__remove" onClick={() => toggle(listing.id, listing.title)}>
-                    <FaTimes />
-                  </button>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

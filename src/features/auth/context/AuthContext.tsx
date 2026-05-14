@@ -1,15 +1,19 @@
 import { createContext, useContext, useState } from 'react'
 import { api } from '../../../lib/api'
+import { getAdminType, isAdmin } from '../../../lib/adminConfig'
 import type { User } from '../../../types'
+import type { AdminType } from '../../../lib/adminConfig'
 
 interface AuthContextType {
   user: User | null
   token: string | null
+  adminType: AdminType
   login: (email: string, password: string) => Promise<void>
   register: (name: string, email: string, username: string, phone: string, password: string, role: string) => Promise<void>
   logout: () => void
-  isAuthenticated: boolean
   updateUser: (user: User) => void
+  isAuthenticated: boolean
+  isAdminUser: boolean
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -26,24 +30,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.getItem('zuri_token')
   )
 
+  const adminType = user ? getAdminType(user.email) : null
+
   async function login(email: string, password: string): Promise<void> {
     const res = await api.post<{ token: string; user: User }>(
       '/api/v1/auth/login',
       { email, password }
     )
+
+    localStorage.setItem('zuri_token', res.token)
+    setToken(res.token)
+
     const cleanUser: User = {
       id: res.user.id,
       name: res.user.name,
       email: res.user.email,
       username: res.user.username,
-      phone: res.user.phone,
+      phone: (res.user as any).phone ?? '',
       role: res.user.role,
-      avatar: res.user.avatar,
-      bio: res.user.bio,
+      avatar: (res.user as any).avatar ?? null,
+      bio: (res.user as any).bio ?? null,
     }
+
     setUser(cleanUser)
-    setToken(res.token)
-    localStorage.setItem('zuri_token', res.token)
     localStorage.setItem('zuri_user', JSON.stringify(cleanUser))
   }
 
@@ -64,14 +73,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   function updateUser(updated: User): void {
-    setUser(updated)
-    localStorage.setItem('zuri_user', JSON.stringify(updated))
+    // Always merge with existing to preserve all fields including avatar
+    const merged = { ...user, ...updated }
+    setUser(merged as User)
+    localStorage.setItem('zuri_user', JSON.stringify(merged))
   }
 
   return (
     <AuthContext.Provider value={{
-      user, token, login, register, logout, updateUser,
+      user, token, adminType,
+      login, register, logout, updateUser,
       isAuthenticated: user !== null,
+      isAdminUser: user ? isAdmin(user.email) : false,
     }}>
       {children}
     </AuthContext.Provider>

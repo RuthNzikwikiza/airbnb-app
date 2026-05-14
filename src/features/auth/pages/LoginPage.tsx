@@ -21,8 +21,6 @@ export function LoginPage() {
         <div className="login-page__form-wrap">
           <h2 className="login-page__title">Welcome back</h2>
           <p className="login-page__subtitle">Sign in to your account</p>
-          <p className="login-page__hint">
-          </p>
 
           <form className="login-form" onSubmit={handleSubmit}>
             <div className="login-form__field">
@@ -30,7 +28,7 @@ export function LoginPage() {
               <input
                 className="login-form__input" type="email" name="email"
                 placeholder="you@example.com" value={form.email}
-                onChange={handleChange} required
+                onChange={handleChange} required autoFocus
               />
             </div>
             <div className="login-form__field">
@@ -41,16 +39,23 @@ export function LoginPage() {
                 onChange={handleChange} required
               />
             </div>
+
             {error && <p className="login-form__error">{error}</p>}
+
             <button className="login-form__btn" type="submit" disabled={loading}>
               {loading ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 
-          <p className="login-page__register">
-            Don't have an account?{' '}
-            <Link to="/register" className="login-page__link">Register</Link>
-          </p>
+          <div className="login-page__links">
+            <Link to="/forgot-password" className="login-page__link">
+              Forgot password?
+            </Link>
+            <span style={{ color: 'var(--text-muted)' }}>·</span>
+            <Link to="/register" className="login-page__link">
+              Create account
+            </Link>
+          </div>
         </div>
       </div>
     </div>

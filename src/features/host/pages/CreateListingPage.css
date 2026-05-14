@@ -1,25 +1,35 @@
-.create-listing-page { max-width: 640px; margin: 0 auto; padding: 40px 32px 80px; }
-
+.create-listing-page { max-width: 720px; margin: 0 auto; padding: 40px 32px 80px; }
 .create-listing-header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
-.create-listing-header h1 { font-size: 24px; font-weight: 700; color: #1a1a2e; }
-.create-listing-back { background: none; color: #6b7280; font-size: 14px; font-weight: 500; cursor: pointer; transition: color 0.2s; }
-.create-listing-back:hover { color: #FF4B2B; }
+.create-listing-header h1 { font-size: 24px; font-weight: 700; color: var(--text-dark); }
+.create-listing-back { background: none; color: var(--text-muted); font-size: 14px; cursor: pointer; transition: color 0.2s; }
+.create-listing-back:hover { color: var(--primary); }
 
-.create-listing-form { display: flex; flex-direction: column; gap: 20px; }
-.create-listing-field { display: flex; flex-direction: column; gap: 6px; }
-.create-listing-field label { font-size: 13px; font-weight: 500; color: #1a1a2e; }
-.create-listing-input {
-  border: 1.5px solid #e5e7eb; border-radius: 8px; padding: 10px 14px;
-  font-size: 14px; color: #1a1a2e; transition: border-color 0.2s; background: white;
-}
-.create-listing-input:focus { border-color: #FF4B2B; outline: none; }
+.create-listing-section { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+.create-listing-section h2 { font-size: 17px; font-weight: 600; color: var(--text-dark); margin-bottom: 20px; }
+
+.create-listing-photos { display: flex; gap: 10px; flex-wrap: wrap; }
+.create-listing-photo-wrap { position: relative; width: 100px; height: 80px; border-radius: 8px; overflow: hidden; }
+.create-listing-photo { width: 100%; height: 100%; object-fit: cover; }
+.create-listing-photo-remove { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.6); color: white; border-radius: 50%; width: 20px; height: 20px; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.2s; }
+.create-listing-photo-remove:hover { background: #dc2626; }
+.create-listing-photo-main { position: absolute; bottom: 4px; left: 4px; background: var(--primary); color: white; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; }
+.create-listing-photo-add { width: 100px; height: 80px; border: 2px dashed var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.2s; }
+.create-listing-photo-add:hover { border-color: var(--primary); }
+.create-listing-photo-add span { font-size: 12px; color: var(--text-muted); text-align: center; }
+
+.create-listing-form { display: flex; flex-direction: column; }
+.create-listing-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+.create-listing-field label { font-size: 13px; font-weight: 500; color: var(--text-dark); }
+.create-listing-input { border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 14px; color: var(--text-dark); background: var(--input-bg); transition: border-color 0.2s; }
+.create-listing-input:focus { border-color: var(--primary); outline: none; }
+.create-listing-textarea { resize: none; }
 .create-listing-error { font-size: 12px; color: #dc2626; }
-.create-listing-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.create-listing-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
 
 .create-listing-actions { display: flex; gap: 12px; margin-top: 8px; }
-.create-listing-btn { flex: 1; padding: 12px; border-radius: 8px; font-size: 15px; font-weight: 600; transition: all 0.2s; cursor: pointer; }
-.create-listing-btn--primary { background: #FF4B2B; color: white; border: none; }
-.create-listing-btn--primary:hover:not(:disabled) { background: #e63e20; }
+.create-listing-btn { flex: 1; padding: 12px; border-radius: var(--radius-sm); font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.create-listing-btn--primary { background: var(--primary); color: white; border: none; }
+.create-listing-btn--primary:hover:not(:disabled) { background: var(--primary-hover); }
 .create-listing-btn--primary:disabled { opacity: 0.6; cursor: not-allowed; }
-.create-listing-btn--secondary { background: white; border: 1.5px solid #e5e7eb; color: #6b7280; }
-.create-listing-btn--secondary:hover { border-color: #FF4B2B; color: #FF4B2B; }
+.create-listing-btn--secondary { background: var(--bg-card); border: 1.5px solid var(--border); color: var(--text-muted); }
+.create-listing-btn--secondary:hover { border-color: var(--primary); color: var(--primary); }

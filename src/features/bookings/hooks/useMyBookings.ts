@@ -1,20 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
-
-interface Booking {
-  id: string
-  checkIn: string
-  checkOut: string
-  totalPrice: number
-  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED'
-  listing: {
-    id: number
-    title: string
-    location: string
-    img: string
-    pricePerNight: number
-  }
-}
+import type { Booking } from '../../../types'
 
 export function useMyBookings() {
   return useQuery({

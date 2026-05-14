@@ -1,75 +1,88 @@
 import { memo } from 'react'
 import { motion } from 'framer-motion'
-import { FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt } from 'react-icons/fa'
-import { format } from 'date-fns'
+import { FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt, FaUsers } from 'react-icons/fa'
 import numeral from 'numeral'
 import clsx from 'clsx'
-import { useFavorites } from '../hooks/useFavorites'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
 import type { Listing } from '../../../types'
 import styles from './ListingCard.module.css'
+
+const FALLBACKS = [
+  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=400&h=260&fit=crop',
+  'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400&h=260&fit=crop',
+  'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=400&h=260&fit=crop',
+]
 
 interface ListingCardProps {
   listing: Listing
 }
 
 export const ListingCard = memo(function ListingCard({ listing }: ListingCardProps) {
-  const { isSaved, toggle } = useFavorites()
-  const saved = isSaved(listing.id)
- const { title, location, rating, superhost, available, category } = listing
-const price = listing.pricePerNight ?? listing.price
-const img = listing.imageUrl ?? listing.img
-const dateValue = listing.availableFrom ?? listing.createdAt
-const formattedDate = dateValue ? format(new Date(dateValue), 'MMM d, yyyy') : 'Available soon'
-const formattedPrice = numeral(price).format('$0,0')
-  const formattedRating = numeral(rating).format('0.00')
+  const queryClient = useQueryClient()
+
+  const { data: saved = [] } = useQuery<string[]>({
+    queryKey: ['saved'],
+    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    staleTime: Infinity,
+  })
+
+  const isSaved = saved.includes(listing.id)
+  const img = listing.photos?.[0]?.url ?? FALLBACKS[listing.id.charCodeAt(0) % FALLBACKS.length]
+  const isLuxury = listing.pricePerNight > 300
+  const isSuperhost = listing.rating !== null && listing.rating !== undefined && listing.rating >= 4.7
+
+  function handleToggle(e: React.MouseEvent) {
+    e.stopPropagation()
+    const current = JSON.parse(localStorage.getItem('zuri_saved') ?? '[]') as string[]
+    const updated = current.includes(listing.id)
+      ? current.filter((x) => x !== listing.id)
+      : [...current, listing.id]
+    localStorage.setItem('zuri_saved', JSON.stringify(updated))
+    queryClient.setQueryData(['saved'], updated)
+    toast(isSaved ? `Removed: ${listing.title}` : `Saved: ${listing.title}`)
+  }
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
+      transition={{ duration: 0.3 }}
       className={clsx(styles.card, {
-        [styles.cardSaved]: saved,
-        [styles.cardLuxury]: price > 300,
-        [styles.cardSuperhost]: superhost,
-        [styles.cardBooked]: !available,
+        [styles.cardSaved]: isSaved,
+        [styles.cardLuxury]: isLuxury,
       })}
     >
       <div className={styles.imageWrap}>
-        <img src={img} alt={title} className={styles.image} />
-        <span className={styles.category}>{category}</span>
+        <img src={img} alt={listing.title} className={styles.image} />
+        <span className={styles.category}>{listing.type}</span>
         <button
-          className={clsx(styles.heart, { [styles.heartSaved]: saved })}
-          onClick={(e) => { e.stopPropagation(); toggle(listing.id, title) }}
-          aria-label={saved ? 'Remove from saved' : 'Save listing'}
+          className={clsx(styles.heart, { [styles.heartSaved]: isSaved })}
+          onClick={handleToggle}
         >
-          {saved ? <FaHeart /> : <FaRegHeart />}
+          {isSaved ? <FaHeart /> : <FaRegHeart />}
         </button>
-        {price > 300 && <span className={styles.luxuryTag}>Luxury</span>}
+        {isLuxury && <span className={styles.luxuryTag}>✨ Luxury</span>}
+        {isSuperhost && !isLuxury && <span className={styles.superhostTag}>🏅 Superhost</span>}
       </div>
       <div className={styles.body}>
         <p className={styles.location}>
-          <FaMapMarkerAlt className={styles.locationIcon} /> {location}
+          <FaMapMarkerAlt className={styles.locationIcon} /> {listing.location}
         </p>
-        <h3 className={styles.title}>{title}</h3>
+        <h3 className={styles.title}>{listing.title}</h3>
         <div className={styles.rating}>
           <FaStar className={styles.star} />
-          <span className={styles.ratingValue}>{formattedRating}</span>
-          {superhost && <span className={styles.superhost}>Superhost</span>}
+          <span className={styles.ratingValue}>
+            {listing.rating ? numeral(listing.rating).format('0.0') : '—'}
+          </span>
+          <span className={styles.guests}><FaUsers /> {listing.guests}</span>
         </div>
         <div className={styles.footer}>
           <div>
-            <span className={styles.priceValue}>{formattedPrice}</span>
+            <span className={styles.priceValue}>{numeral(listing.pricePerNight).format('$0,0')}</span>
             <span className={styles.priceNight}> / night</span>
           </div>
-          <span className={clsx(styles.status, {
-            [styles.statusAvailable]: available,
-            [styles.statusBooked]: !available,
-          })}>
-            {available ? 'Available' : 'Booked'}
-          </span>
         </div>
-        <p className={styles.date}>Available from {formattedDate}</p>
       </div>
     </motion.div>
   )

@@ -7,6 +7,6 @@ export function useListing(id: string | undefined) {
     queryKey: ['listing', id],
     queryFn: () => api.get<Listing>(`/api/v1/listings/${id}`),
     enabled: !!id,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 3 * 60 * 1000,
   })
 }

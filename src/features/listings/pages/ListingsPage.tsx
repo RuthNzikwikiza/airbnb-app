@@ -1,100 +1,105 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useListings } from '../hooks/useListings'
 import { ListingCard } from '../components/ListingCard'
 import { SearchBar } from '../components/SearchBar'
-import { SavedBadge } from '../components/SavedBadge'
 import { SavedListings } from '../components/SavedListings'
 import { Spinner } from '../../../shared/components/Spinner'
-import { useStore } from '../../../store/StoreContext'
-import { FaThLarge, FaList } from 'react-icons/fa'
+import { FaThLarge, FaList, FaHeart } from 'react-icons/fa'
+import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import './ListingsPage.css'
 
-export function ListingsPage() {
-  const { data, isLoading, isError, isFetching, error, refetch } = useListings()
-  const { state, dispatch } = useStore()
-  const navigate = useNavigate()
+interface SearchParams {
+  search: string
+  type: string
+  minPrice: number | undefined
+  maxPrice: number | undefined
+  guests: number | undefined
+}
 
-  const [gridView, setGridView] = useState<boolean>(true)
-  const [panelOpen, setPanelOpen] = useState<boolean>(false)
+export function ListingsPage() {
+  const navigate = useNavigate()
+  const [gridView, setGridView] = useState(true)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [searchParams, setSearchParams] = useState<SearchParams>({
+    search: '', type: '', minPrice: undefined, maxPrice: undefined, guests: undefined,
+  })
+
+  const { data, isLoading, isError, error, refetch, isFetching } = useListings(searchParams)
   const listings = data?.data ?? []
 
-  const filtered = useMemo(() => {
-    const q = state.filter.toLowerCase()
-    return listings.filter(
-      (l) =>
-        l.title.toLowerCase().includes(q) ||
-        l.location.toLowerCase().includes(q)
-    )
-  }, [listings, state.filter])
+  const { data: saved = [] } = useQuery<string[]>({
+    queryKey: ['saved'],
+    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    staleTime: Infinity,
+  })
 
-  const handleNavigate = useCallback((id: number) => {
-    navigate(`/listings/${id}`)
-  }, [navigate])
+  const handleSearch = useCallback((params: SearchParams) => {
+    setSearchParams(params)
+  }, [])
 
-  function handleReset() {
-    dispatch({ type: 'RESET' })
-  }
-
-  if (isLoading) return <Spinner />
+  if (isLoading && !data) return <Spinner />
 
   if (isError) return (
     <div className="listings-error">
       <p className="listings-error__icon">⚠️</p>
       <h3>Failed to load listings</h3>
       <p>{(error as Error).message}</p>
-      <button className="listings-error__btn" onClick={() => refetch()}>
-        Try again
-      </button>
+      <button className="listings-error__btn" onClick={() => refetch()}>Try again</button>
     </div>
   )
 
   return (
     <div className="listings-page">
-      {isFetching && (
-        <div className="listings-refetching">Refreshing listings...</div>
+      {isFetching && !isLoading && (
+        <div className="listings-refetching">Refreshing...</div>
       )}
 
       <div className="listings-header">
         <div className="listings-header__top">
           <div className="listings-header__controls">
-            <SearchBar />
+            <SearchBar onSearch={handleSearch} />
             <button className="saved-badge-btn" onClick={() => setPanelOpen(true)}>
-              <SavedBadge />
+              <div className={`saved-badge ${saved.length === 0 ? 'saved-badge--empty' : ''}`}>
+                <FaHeart className="saved-badge__icon" />
+                <span>{saved.length} saved</span>
+              </div>
             </button>
           </div>
         </div>
+
         <div className="listings-filter-bar">
-          <div className="listings-filter-bar__left">
-            <p className="listings-count">
-              <strong>{filtered.length}</strong> listings found
-            </p>
-            {state.filter && (
-              <button className="listings-reset" onClick={handleReset}>Clear</button>
-            )}
-          </div>
+          <p className="listings-count">
+            <strong>{listings.length}</strong> listings found
+          </p>
           <div className="listings-view-toggle">
-            <button className={clsx('view-btn', { 'view-btn--active': gridView })} onClick={() => setGridView(true)}>
+            <button
+              className={clsx('view-btn', { 'view-btn--active': gridView })}
+              onClick={() => setGridView(true)}
+            >
               <FaThLarge />
             </button>
-            <button className={clsx('view-btn', { 'view-btn--active': !gridView })} onClick={() => setGridView(false)}>
+            <button
+              className={clsx('view-btn', { 'view-btn--active': !gridView })}
+              onClick={() => setGridView(false)}
+            >
               <FaList />
             </button>
           </div>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {listings.length === 0 ? (
         <div className="listings-empty">
           <p className="listings-empty__icon">🔍</p>
           <h3>No listings found</h3>
-          <p>Try a different search term.</p>
+          <p>Try different search terms or clear filters.</p>
         </div>
       ) : (
         <div className={clsx('listings-grid', { 'listings-grid--list': !gridView })}>
-          {filtered.map((listing) => (
-            <div key={listing.id} onClick={() => handleNavigate(listing.id)} className="listings-card-wrap">
+          {listings.map((listing) => (
+            <div key={listing.id} onClick={() => navigate(`/listings/${listing.id}`)}>
               <ListingCard listing={listing} />
             </div>
           ))}
