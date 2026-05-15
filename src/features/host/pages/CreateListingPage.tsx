@@ -39,14 +39,12 @@ export function CreateListingPage() {
         amenities: data.amenities ? data.amenities.split(',').map(a => a.trim()).filter(Boolean) : [],
       })
 
-      // Step 2: Upload photos if any
-      if (photos.length > 0) {
-        for (const photo of photos) {
-          const formData = new FormData()
-          formData.append('photo', photo)
-          await api.upload(`/api/v1/listings/${listing.id}/photos`, formData).catch(() => {})
-        }
-      }
+    if (photos.length > 0) {
+  const formData = new FormData()
+  photos.forEach((photo) => formData.append('photos', photo))
+  await api.upload(`/api/v1/listings/${(listing as any).id}/photos`, formData)
+    .catch((e: Error) => toast.error('Photos failed: ' + e.message))
+}
 
       return listing
     },
@@ -149,7 +147,7 @@ export function CreateListingPage() {
           </div>
 
           <div className="create-listing-field">
-            <label>Amenities (comma separated)</label>
+            <label>Amenities</label>
             <input {...register('amenities')} className="create-listing-input" placeholder="WiFi, Pool, Parking, AC, Kitchen" />
           </div>
         </div>
