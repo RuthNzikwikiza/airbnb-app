@@ -1,10 +1,14 @@
 import { Transition } from '@headlessui/react'
 import { FaTimes } from 'react-icons/fa'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../../auth/context/AuthContext'
 import { useListings } from '../hooks/useListings'
 import { useNavigate } from 'react-router-dom'
+import { getSavedListingIds, removeSavedListingId } from '../../../lib/savedListingsStorage'
 import numeral from 'numeral'
 import './SavedListings.css'
+
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 interface SavedListingsProps {
   open: boolean
@@ -12,22 +16,23 @@ interface SavedListingsProps {
 }
 
 export function SavedListings({ open, onClose }: SavedListingsProps) {
+  const { user } = useAuth()
   const { data } = useListings()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
   const { data: saved = [] } = useQuery<string[]>({
-    queryKey: ['saved'],
-    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    queryKey: ['saved', user?.id],
+    queryFn: () => getSavedListingIds(user?.id),
     staleTime: Infinity,
   })
 
   const savedListings = (data?.data ?? []).filter((l) => saved.includes(l.id))
 
-  function removeSaved(id: string) {
-    const updated = saved.filter((x) => x !== id)
-    localStorage.setItem('zuri_saved', JSON.stringify(updated))
-    queryClient.setQueryData(['saved'], updated)
+  function handleRemoveSaved(id: string) {
+    removeSavedListingId(id, user?.id)
+    const updated = getSavedListingIds(user?.id)
+    queryClient.setQueryData(['saved', user?.id], updated)
   }
 
   return (
@@ -55,7 +60,7 @@ export function SavedListings({ open, onClose }: SavedListingsProps) {
           ) : (
             <div className="saved-panel__list">
               {savedListings.map((listing) => {
-                const img = listing.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+                const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
                 return (
                   <div key={listing.id} className="saved-item" onClick={() => { navigate(`/listings/${listing.id}`); onClose() }}>
                     <img src={img} alt={listing.title} className="saved-item__img" />
@@ -64,7 +69,7 @@ export function SavedListings({ open, onClose }: SavedListingsProps) {
                       <p className="saved-item__location">{listing.location}</p>
                       <p className="saved-item__price">{numeral(listing.pricePerNight).format('$0,0')} / night</p>
                     </div>
-                    <button className="saved-item__remove" onClick={(e) => { e.stopPropagation(); removeSaved(listing.id) }}>
+                    <button className="saved-item__remove" onClick={(e) => { e.stopPropagation(); handleRemoveSaved(listing.id) }}>
                       <FaTimes />
                     </button>
                   </div>

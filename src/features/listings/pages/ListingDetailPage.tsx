@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/context/AuthContext'
 import { Spinner } from '../../../shared/components/Spinner'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
+import { getSavedListingIds, toggleSavedListingId } from '../../../lib/savedListingsStorage'
 import dayjs from 'dayjs'
 import numeral from 'numeral'
 import { FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt, FaArrowLeft, FaUsers, FaWifi } from 'react-icons/fa'
@@ -14,12 +15,7 @@ import toast from 'react-hot-toast'
 import { useState } from 'react'
 import './ListingDetailPage.css'
 
-const FALLBACKS: Record<string, string> = {
-  apartment: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&h=500&fit=crop',
-  house: 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=800&h=500&fit=crop',
-  villa: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800&h=500&fit=crop',
-  cabin: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?w=800&h=500&fit=crop',
-}
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 export function ListingDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -31,16 +27,37 @@ export function ListingDetailPage() {
   const [reviewRating, setReviewRating] = useState(5)
 
   const { data: saved = [] } = useQuery<string[]>({
-    queryKey: ['saved'],
-    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    queryKey: ['saved', user?.id],
+    queryFn: () => getSavedListingIds(user?.id),
     staleTime: Infinity,
   })
 
   const { data: reviews = [] } = useQuery<Review[]>({
     queryKey: ['reviews', id],
-    queryFn: () => api.get<Review[]>(`/api/v1/listings/${id}/reviews`),
+    queryFn: async () => {
+      const response = await api.get<Review[] | { data: Review[] }>(`/api/v1/listings/${id}/reviews`)
+      return (response as any).data ?? response
+    },
     enabled: !!id,
   })
+
+  const { data: hostFromApi } = useQuery<any>({
+    queryKey: ['user', listing?.hostId],
+    queryFn: async () => {
+      const response = await api.get<any>(`/api/v1/users/${listing?.hostId}`)
+      return (response as any).data ?? response
+    },
+    enabled: !!listing?.hostId && !!id && !listing?.host,
+    staleTime: 3 * 60 * 1000,
+  })
+
+  const host = listing?.host ?? hostFromApi
+  const hostName = typeof host === 'object' ? host?.name : undefined
+  const hostEmail = typeof host === 'object' ? host?.email ?? '' : ''
+
+  const displayedRating = reviews.length > 0
+    ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length
+    : listing?.rating ?? null
 
   const submitReview = useMutation({
     mutationFn: () => api.post(`/api/v1/listings/${id}/reviews`, { rating: reviewRating, comment: reviewText }),
@@ -67,13 +84,11 @@ export function ListingDetailPage() {
 
   function handleToggleSave() {
     if (!listing) return
-    const current = JSON.parse(localStorage.getItem('zuri_saved') ?? '[]') as string[]
-    const updated = current.includes(listing.id)
-      ? current.filter((x) => x !== listing.id)
-      : [...current, listing.id]
-    localStorage.setItem('zuri_saved', JSON.stringify(updated))
-    queryClient.setQueryData(['saved'], updated)
-    toast(isSaved ? `Removed: ${listing.title}` : `Saved: ${listing.title}`)
+    const isSavedNow = saved.includes(listing.id)
+    toggleSavedListingId(listing.id, user?.id)
+    const updated = getSavedListingIds(user?.id)
+    queryClient.setQueryData(['saved', user?.id], updated)
+    toast(isSavedNow ? `Removed: ${listing.title}` : `Saved: ${listing.title}`)
   }
 
   if (isLoading && !listing) return <Spinner />
@@ -85,7 +100,7 @@ export function ListingDetailPage() {
     </div>
   )
 
-  const img = listing.photos?.[0]?.url ?? FALLBACKS[listing.type?.toLowerCase()] ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=800&h=500&fit=crop'
+  const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
   const allPhotos = listing.photos ?? []
   const isLuxury = listing.pricePerNight > 300
 
@@ -100,7 +115,7 @@ export function ListingDetailPage() {
         <img src={img} alt={listing.title} className="detail-gallery__main" />
         {allPhotos.length > 1 && (
           <div className="detail-gallery__grid">
-            {allPhotos.slice(1, 5).map((p) => (
+            {allPhotos.slice(1, 5).map((p: any) => (
               <img key={p.id} src={p.url} alt={listing.title} className="detail-gallery__thumb" />
             ))}
           </div>
@@ -115,7 +130,7 @@ export function ListingDetailPage() {
           <div className="detail-meta">
             <div className="detail-rating">
               <FaStar className="detail-star" />
-              <span>{listing.rating ? numeral(listing.rating).format('0.0') : 'New'}</span>
+              <span>{displayedRating ? numeral(displayedRating).format('0.0') : 'New'}</span>
               <span className="detail-reviews-count">({reviews.length} reviews)</span>
             </div>
             <span className="detail-guests"><FaUsers /> {listing.guests} guests</span>
@@ -123,17 +138,16 @@ export function ListingDetailPage() {
             {isLuxury && <span className="detail-superhost"> Luxury</span>}
           </div>
 
-          {listing.host && (
+          {hostName && (
             <div className="detail-host">
               <div className="detail-host__avatar">
-                {listing.host.avatar ? (
-                  <img src={listing.host.avatar} alt={listing.host.name} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                ) : listing.host.name?.charAt(0)?.toUpperCase()}
+                {typeof host === 'object' && host.avatar ? (
+                  <img src={host.avatar} alt={hostName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                ) : hostName?.charAt(0)?.toUpperCase()}
               </div>
               <div>
-                <p className="detail-host__label">Hosted by</p>
-                <p className="detail-host__name">{listing.host.name}</p>
-                <p className="detail-host__email">{listing.host.email}</p>
+                <p className="detail-host__name">{hostName}</p>
+                {hostEmail && <p className="detail-host__email">{hostEmail}</p>}
               </div>
             </div>
           )}
@@ -149,7 +163,7 @@ export function ListingDetailPage() {
             <div className="detail-amenities">
               <h3>Amenities</h3>
               <div className="detail-amenities__grid">
-                {listing.amenities.map((a) => (
+                {listing.amenities.map((a: string) => (
                   <span key={a} className="detail-amenity"><FaWifi /> {a}</span>
                 ))}
               </div>

@@ -19,12 +19,39 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
+async function uploadListingPhotos(
+  path: string,
+  files: File[],
+  setUploadStatus: (status: string | null) => void,
+  setUploadProgress: (progress: number) => void
+) {
+  setUploadStatus('Uploading photos...')
+  setUploadProgress(0)
 
+  const formData = new FormData()
+
+  files.forEach((file) => {
+    formData.append('photos', file, file.name)
+  })
+
+  try {
+    await api.upload(path, formData)
+
+    setUploadProgress(100)
+    setUploadStatus('Photos uploaded successfully')
+  } catch (error) {
+    console.error(error)
+    setUploadStatus('Upload failed')
+    throw error
+  }
+}
 export function CreateListingPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [photos, setPhotos] = useState<File[]>([])
   const [previews, setPreviews] = useState<string[]>([])
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<number>(0)
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -33,27 +60,42 @@ export function CreateListingPage() {
 
   const createListing = useMutation({
     mutationFn: async (data: FormData) => {
-      // Step 1: Create listing
-      const listing = await api.post<{ id: string }>('/api/v1/listings', {
+      setUploadStatus('Creating listing...')
+      setUploadProgress(10)
+
+      const listing = await api.post('/api/v1/listings', {
         ...data,
         amenities: data.amenities ? data.amenities.split(',').map(a => a.trim()).filter(Boolean) : [],
       })
 
-    if (photos.length > 0) {
-  const formData = new FormData()
-  photos.forEach((photo) => formData.append('photos', photo))
-  await api.upload(`/api/v1/listings/${(listing as any).id}/photos`, formData)
-    .catch((e: Error) => toast.error('Photos failed: ' + e.message))
-}
+      const createdId =
+        (listing as any)?.id ??
+        (listing as any)?._id ??
+        (listing as any)?.data?.id ??
+        (listing as any)?.listing?.id
 
+      if (photos.length > 0) {
+        if (!createdId) {
+          throw new Error('Listing was created but no ID was returned. Cannot upload photos.')
+        }
+        await uploadListingPhotos(`/api/v1/listings/${createdId}/photos`, photos, setUploadStatus, setUploadProgress)
+      }
+
+      setUploadProgress(100)
+      setUploadStatus('Listing created successfully')
       return listing
     },
     onSuccess: () => {
+      // Invalidate listings caches (both public and host-scoped)
       queryClient.invalidateQueries({ queryKey: ['listings'] })
+      queryClient.invalidateQueries({ queryKey: ['host', 'listings'] })
       toast('Listing created!')
       navigate('/host')
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      toast.error(e.message)
+      setUploadStatus(e.message)
+    },
   })
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -97,6 +139,14 @@ export function CreateListingPage() {
               </label>
             )}
           </div>
+          {uploadStatus && (
+            <div className="create-listing-upload-status">
+              <p>{uploadStatus}</p>
+              {uploadProgress > 0 && (
+                <progress value={uploadProgress} max={100}>{uploadProgress}%</progress>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Basic info */}

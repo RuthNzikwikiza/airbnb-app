@@ -66,7 +66,7 @@ export function SearchBar({ onSearch }: SearchBarProps) {
           ref={inputRef}
           type="text"
           className="searchbar__input"
-          placeholder="Search listings... (press Enter)"
+          placeholder="Search listings by name or location"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={handleKeyDown}

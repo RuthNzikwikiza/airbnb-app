@@ -5,14 +5,13 @@ import numeral from 'numeral'
 import clsx from 'clsx'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import type { Listing } from '../../../types'
+import { api } from '../../../lib/api'
+import { useAuth } from '../../auth/context/AuthContext'
+import { getSavedListingIds, toggleSavedListingId } from '../../../lib/savedListingsStorage'
+import type { Listing, Review } from '../../../types'
 import styles from './ListingCard.module.css'
 
-const FALLBACKS = [
-  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=400&h=260&fit=crop',
-  'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400&h=260&fit=crop',
-  'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=400&h=260&fit=crop',
-]
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 interface ListingCardProps {
   listing: Listing
@@ -20,27 +19,39 @@ interface ListingCardProps {
 
 export const ListingCard = memo(function ListingCard({ listing }: ListingCardProps) {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
 
   const { data: saved = [] } = useQuery<string[]>({
-    queryKey: ['saved'],
-    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    queryKey: ['saved', user?.id],
+    queryFn: () => getSavedListingIds(user?.id),
     staleTime: Infinity,
   })
 
+  const { data: reviews = [] } = useQuery<Review[]>({
+    queryKey: ['reviews', listing.id],
+    queryFn: async () => {
+      const response = await api.get<Review[] | { data: Review[] }>(`/api/v1/listings/${listing.id}/reviews`)
+      return (response as any).data ?? response
+    },
+  })
+
   const isSaved = saved.includes(listing.id)
-  const img = listing.photos?.[0]?.url ?? FALLBACKS[listing.id.charCodeAt(0) % FALLBACKS.length]
+  const hostName = listing.host?.name
+  const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
   const isLuxury = listing.pricePerNight > 300
-  const isSuperhost = listing.rating !== null && listing.rating !== undefined && listing.rating >= 4.7
+  
+  const displayedRating = reviews.length > 0
+    ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+    : listing.rating
+  const isSuperhost = displayedRating !== null && displayedRating !== undefined && displayedRating >= 4.7
 
   function handleToggle(e: React.MouseEvent) {
     e.stopPropagation()
-    const current = JSON.parse(localStorage.getItem('zuri_saved') ?? '[]') as string[]
-    const updated = current.includes(listing.id)
-      ? current.filter((x) => x !== listing.id)
-      : [...current, listing.id]
-    localStorage.setItem('zuri_saved', JSON.stringify(updated))
-    queryClient.setQueryData(['saved'], updated)
-    toast(isSaved ? `Removed: ${listing.title}` : `Saved: ${listing.title}`)
+    const isSavedNow = saved.includes(listing.id)
+    toggleSavedListingId(listing.id, user?.id)
+    const updated = getSavedListingIds(user?.id)
+    queryClient.setQueryData(['saved', user?.id], updated)
+    toast(isSavedNow ? `Removed: ${listing.title}` : `Saved: ${listing.title}`)
   }
 
   return (
@@ -62,19 +73,23 @@ export const ListingCard = memo(function ListingCard({ listing }: ListingCardPro
         >
           {isSaved ? <FaHeart /> : <FaRegHeart />}
         </button>
-        {isLuxury && <span className={styles.luxuryTag}>✨ Luxury</span>}
-        {isSuperhost && !isLuxury && <span className={styles.superhostTag}>🏅 Superhost</span>}
+        {isLuxury && <span className={styles.luxuryTag}>Luxury</span>}
+        {isSuperhost && !isLuxury && <span className={styles.superhostTag}>Superhost</span>}
       </div>
       <div className={styles.body}>
         <p className={styles.location}>
           <FaMapMarkerAlt className={styles.locationIcon} /> {listing.location}
         </p>
         <h3 className={styles.title}>{listing.title}</h3>
+        {hostName && (
+          <p className={styles.hostName}>Hosted by {hostName}</p>
+        )}
         <div className={styles.rating}>
           <FaStar className={styles.star} />
           <span className={styles.ratingValue}>
-            {listing.rating ? numeral(listing.rating).format('0.0') : '—'}
+            {displayedRating ? numeral(displayedRating).format('0.0') : '—'}
           </span>
+          {reviews.length > 0 && <span className={styles.reviewCount}>({reviews.length})</span>}
           <span className={styles.guests}><FaUsers /> {listing.guests}</span>
         </div>
         <div className={styles.footer}>

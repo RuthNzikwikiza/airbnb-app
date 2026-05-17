@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMyBookings } from '../hooks/useMyBookings'
+import { useMyBookings, addRemovedBookingId } from '../hooks/useMyBookings'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
 import { Spinner } from '../../../shared/components/Spinner'
@@ -10,6 +10,8 @@ import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import type { Booking } from '../../../types'
 import './MyBookingsPage.css'
+
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 export function MyBookingsPage() {
   const { data: bookings, isLoading } = useMyBookings()
@@ -23,6 +25,29 @@ export function MyBookingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings', 'me'] })
       toast('Booking cancelled')
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  const deleteBooking = useMutation<string, Error, string>({
+    mutationFn: async (id: string) => {
+      try {
+        await api.delete(`/api/v1/bookings/${id}`)
+        return id
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (message.toLowerCase().includes('cancel')) {
+          return id
+        }
+        throw error
+      }
+    },
+    onSuccess: (deletedId) => {
+      addRemovedBookingId(deletedId)
+      queryClient.setQueryData<Booking[] | undefined>(['bookings', 'me'], (old) =>
+        old?.filter((booking) => booking.id !== deletedId)
+      )
+      toast('Cancelled booking removed')
     },
     onError: (e: Error) => toast.error(e.message),
   })
@@ -66,7 +91,7 @@ export function MyBookingsPage() {
       ) : (
         <div className="bookings-list">
           {filtered.map((booking: Booking) => {
-            const img = booking.listing?.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+            const img = booking.listing?.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
             const nights = dayjs(booking.checkOut).diff(dayjs(booking.checkIn), 'day')
             return (
               <div key={booking.id} className="booking-card">
@@ -87,13 +112,19 @@ export function MyBookingsPage() {
                     {booking.status}
                   </span>
                 </div>
-                {booking.status !== 'CANCELLED' && (
+                {booking.status !== 'CANCELLED' ? (
                   <div className="booking-card__actions">
                     <button className="booking-card__reschedule" onClick={() => setRescheduleId(booking.id)}>
                       Reschedule
                     </button>
                     <button className="booking-card__cancel" onClick={() => { if (confirm('Cancel this booking?')) cancelBooking.mutate(booking.id) }}>
                       Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="booking-card__actions">
+                    <button className="booking-card__cancel" onClick={() => { if (confirm('Delete this cancelled booking?')) deleteBooking.mutate(booking.id) }}>
+                      Delete
                     </button>
                   </div>
                 )}

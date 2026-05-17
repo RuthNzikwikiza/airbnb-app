@@ -20,13 +20,34 @@
 
 .heart {
   position: absolute; top: 10px; right: 10px;
-  background: white; border-radius: 50%; width: 34px; height: 34px;
+  background: white; border-radius: 50%; width: 36px; height: 36px;
   display: flex; align-items: center; justify-content: center;
-  color: #6b7280; font-size: 15px; transition: all 0.2s;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  color: #6b7280; font-size: 16px; transition: all 0.25s ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  border: 1px solid rgba(255,255,255,0.8);
+  cursor: pointer;
 }
-.heart:hover { transform: scale(1.12); }
-.heartSaved { color: var(--primary) !important; background: #fff0ee !important; }
+
+.heart:hover {
+  transform: scale(1.15);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+
+.heart:active {
+  transform: scale(1.05);
+}
+
+.heartSaved {
+  color: #FF4B2B !important;
+  background: #fff0ee !important;
+  border-color: #ffd5cd !important;
+  box-shadow: 0 2px 8px rgba(255, 75, 43, 0.2) !important;
+}
+
+.heartSaved:hover {
+  background: #ffe6e0 !important;
+  box-shadow: 0 4px 12px rgba(255, 75, 43, 0.3) !important;
+}
 
 .luxuryTag {
   position: absolute; bottom: 10px; left: 10px;
@@ -38,11 +59,14 @@
 
 .location { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
 .locationIcon { color: var(--primary); font-size: 11px; }
-.title { font-size: 15px; font-weight: 600; color: var(--text-dark); margin-bottom: 8px; line-height: 1.3; }
+.title { font-size: 15px; font-weight: 600; color: var(--text-dark); margin-bottom: 4px; line-height: 1.3; }
+
+.hostName { margin: 0 0 8px; font-size: 12px; color: var(--text-muted); }
 
 .rating { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .star { color: #f59e0b; font-size: 13px; }
 .ratingValue { font-size: 13px; font-weight: 600; color: var(--text-dark); }
+.reviewCount { font-size: 12px; color: var(--text-muted); }
 .guests { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); margin-left: auto; }
 
 .footer { display: flex; align-items: center; justify-content: space-between; }

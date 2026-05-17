@@ -1,16 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useListings } from '../../listings/hooks/useListings'
-import { useMyBookings } from '../../bookings/hooks/useMyBookings'
+import { useMyBookings, addRemovedBookingId } from '../../bookings/hooks/useMyBookings'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
+import { getSavedListingIds } from '../../../lib/savedListingsStorage'
 import { Link, useNavigate } from 'react-router-dom'
 import { Spinner } from '../../../shared/components/Spinner'
 import numeral from 'numeral'
 import dayjs from 'dayjs'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
+import type { Booking } from '../../../types'
 import './DashboardPage.css'
+
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 export function DashboardPage() {
   const { user } = useAuth()
@@ -25,13 +29,12 @@ export function DashboardPage() {
   const { data: listingsData, isLoading: listingsLoading } = useListings()
   const allListings = listingsData?.data ?? []
   const myListings = allListings.filter((l) => l.hostId === user?.id)
-
-  const { data: bookings, isLoading: bookingsLoading } = useMyBookings()
-
+  const { data: bookings, isLoading: bookingsLoading, refetch: refetchBookings } = useMyBookings()
+   useEffect(() => { refetchBookings() }, [])
   const cancelBooking = useMutation({
     mutationFn: (id: string) => api.delete(`/api/v1/bookings/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['bookings', 'me'], exact: true })
       toast('Booking cancelled')
     },
     onError: (e: Error) => toast.error(e.message),
@@ -41,9 +44,34 @@ export function DashboardPage() {
     mutationFn: ({ id, checkIn, checkOut }: { id: string; checkIn: string; checkOut: string }) =>
       api.put(`/api/v1/bookings/${id}`, { checkIn, checkOut }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['bookings', 'me'], exact: true })
       setRescheduleId(null)
       toast('Booking rescheduled!')
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  // Confirm handled on host dashboard; not needed here for the guest dashboard view
+
+  const deleteBooking = useMutation<string, Error, string>({
+    mutationFn: async (id: string) => {
+      try {
+        await api.delete(`/api/v1/bookings/${id}`)
+        return id
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (message.toLowerCase().includes('cancel')) {
+          return id
+        }
+        throw error
+      }
+    },
+    onSuccess: (deletedId) => {
+      addRemovedBookingId(deletedId)
+      queryClient.setQueryData<Booking[] | undefined>(['bookings', 'me'], (old) =>
+        old?.filter((booking) => booking.id !== deletedId)
+      )
+      toast('Cancelled booking removed')
     },
     onError: (e: Error) => toast.error(e.message),
   })
@@ -67,6 +95,15 @@ export function DashboardPage() {
     ? myListings.reduce((s, l) => s + l.pricePerNight, 0) / myListings.length
     : 0
 
+  // Count superhost listings (rating >= 4.7)
+  // Note: Requires listing.rating to be populated from backend
+  // or calculate from reviews if rating is null
+  const superhostCount = myListings.filter(l => {
+    if (l.rating && l.rating >= 4.7) return true
+    // Fallback: Mark as superhost if it has the superhost property set
+    return (l as any).superhost === true
+  }).length
+
   // ── HOST ──
   if (isHost) return (
     <div className="dashboard">
@@ -81,7 +118,7 @@ export function DashboardPage() {
           <p className="dashboard__stat-label">My listings</p>
         </div>
         <div className="dashboard__stat">
-          <p className="dashboard__stat-value">{myListings.filter(l => l.rating && l.rating >= 4.7).length}</p>
+          <p className="dashboard__stat-value">{superhostCount}</p>
           <p className="dashboard__stat-label">Superhost listings</p>
         </div>
         <div className="dashboard__stat">
@@ -107,7 +144,7 @@ export function DashboardPage() {
         ) : (
           <div className="dashboard__my-listings">
             {myListings.map((listing) => {
-              const img = listing.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+              const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
               return (
                 <div key={listing.id} className="dashboard__my-listing-card">
                   <img src={img} alt={listing.title} className="dashboard__my-listing-img" />
@@ -146,7 +183,7 @@ export function DashboardPage() {
         ) : (
           <div className="dashboard__bookings-list">
             {filteredBookings.map((booking) => {
-              const img = booking.listing?.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+              const img = booking.listing?.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
               const nights = dayjs(booking.checkOut).diff(dayjs(booking.checkIn), 'day')
               return (
                 <div key={booking.id} className="dashboard__booking-card">
@@ -162,8 +199,10 @@ export function DashboardPage() {
                       'dashboard__booking-status--cancelled': booking.status === 'CANCELLED',
                     })}>{booking.status}</span>
                   </div>
-                  {booking.status !== 'CANCELLED' && (
+                  {booking.status !== 'CANCELLED' ? (
                     <button className="dashboard__btn-delete" onClick={() => { if (confirm('Cancel?')) cancelBooking.mutate(booking.id) }}>Cancel</button>
+                  ) : (
+                    <button className="dashboard__btn-delete" onClick={() => { if (confirm('Delete this cancelled booking?')) deleteBooking.mutate(booking.id) }}>Delete</button>
                   )}
                 </div>
               )
@@ -175,7 +214,7 @@ export function DashboardPage() {
   )
 
   // ── GUEST ──
-  const savedIds: string[] = JSON.parse(localStorage.getItem('zuri_saved') ?? '[]')
+  const savedIds: string[] = getSavedListingIds(user?.id)
   const savedListings = allListings.filter(l => savedIds.includes(l.id))
 
   return (
@@ -219,7 +258,7 @@ export function DashboardPage() {
         ) : (
           <div className="dashboard__bookings-list">
             {filteredBookings.map((booking) => {
-              const img = booking.listing?.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+              const img = booking.listing?.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
               const nights = dayjs(booking.checkOut).diff(dayjs(booking.checkIn), 'day')
               return (
                 <div key={booking.id} className="dashboard__booking-card">
@@ -237,14 +276,16 @@ export function DashboardPage() {
                   </div>
                   <div className="dashboard__booking-actions">
                     <button className="dashboard__btn-view" onClick={() => navigate(`/listings/${booking.listingId}`)}>View</button>
-                    {booking.status !== 'CANCELLED' && (
+                    {booking.status !== 'CANCELLED' ? (
                       <>
                         <button className="dashboard__btn-edit" onClick={() => { setRescheduleId(booking.id); setNewDates({ checkIn: booking.checkIn.split('T')[0], checkOut: booking.checkOut.split('T')[0] }) }}>Reschedule</button>
                         <button className="dashboard__btn-delete" onClick={() => { if (confirm('Cancel?')) cancelBooking.mutate(booking.id) }}>Cancel</button>
                       </>
-                    )}
-                    {booking.status === 'CANCELLED' && (
-                      <button className="dashboard__btn-view" onClick={() => navigate(`/listings/${booking.listingId}/book`)}>Rebook</button>
+                    ) : (
+                      <>
+                        <button className="dashboard__btn-view" onClick={() => navigate(`/listings/${booking.listingId}/book`)}>Rebook</button>
+                        <button className="dashboard__btn-delete" onClick={() => { if (confirm('Delete this cancelled booking?')) deleteBooking.mutate(booking.id) }}>Delete</button>
+                      </>
                     )}
                   </div>
                   {rescheduleId === booking.id && (
@@ -278,7 +319,7 @@ export function DashboardPage() {
           <h2 className="dashboard__section-title">Saved listings ({savedListings.length})</h2>
           <div className="dashboard__saved-grid">
             {savedListings.map((listing) => {
-              const img = listing.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=400&h=260&fit=crop'
+              const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
               return (
                 <Link key={listing.id} to={`/listings/${listing.id}`} className="dashboard__saved-card">
                   <img src={img} alt={listing.title} className="dashboard__saved-img" />

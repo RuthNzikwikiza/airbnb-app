@@ -65,11 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   function logout(): void {
+    const currentUser = user
     setUser(null)
     setToken(null)
     localStorage.removeItem('zuri_token')
     localStorage.removeItem('zuri_user')
-    localStorage.removeItem('zuri_saved')
+    // Clear user-specific saved listings
+    if (currentUser?.id) {
+      localStorage.removeItem(`zuri_saved_${currentUser.id}`)
+    }
+    localStorage.removeItem('zuri_saved_guest')
   }
 
   function updateUser(updated: User): void {

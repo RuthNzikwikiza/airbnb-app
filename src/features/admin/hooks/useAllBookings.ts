@@ -6,5 +6,6 @@ export function useAllBookings() {
     queryKey: ['admin', 'bookings'],
     queryFn: () => api.get<any[]>('/api/v1/admin/bookings'),
     staleTime: 2 * 60 * 1000,
+    refetchOnMount: true,
   })
 }

@@ -33,6 +33,8 @@ export function AdminDashboard() {
     mutationFn: (id: string) => api.delete(`/api/v1/users/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+      queryClient.invalidateQueries({ queryKey: ['admin', 'bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['admin', 'listings'] })
       toast('User removed')
     },
     onError: (e: Error) => toast.error(`Failed to remove user: ${e.message}`),
@@ -52,6 +54,7 @@ export function AdminDashboard() {
     mutationFn: (id: string) => api.delete(`/api/v1/bookings/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'bookings'] })
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       toast('Booking cancelled')
     },
     onError: (e: Error) => toast.error(`Failed: ${e.message}`),
@@ -62,6 +65,7 @@ export function AdminDashboard() {
   const allUsers: any[] = usersRaw?.data ?? (Array.isArray(usersRaw) ? usersRaw : [])
   const allListings: any[] = listingsRaw?.data ?? []
   const allBookings: any[] = bookingsRaw?.data ?? (Array.isArray(bookingsRaw) ? bookingsRaw : [])
+  const usersById = new Map(allUsers.map((u: any) => [u.id, u]))
 
   // Identify admins by email from adminConfig
   const ADMIN_EMAILS = ['rukundo@gmail.com', 'songa@gmail.com', 'iradukunda@gmail.com']
@@ -136,7 +140,7 @@ export function AdminDashboard() {
                   </div>
                   <span className="admin-table__sub">{u.email}</span>
                   <span className="admin-table__sub">{u.phone ?? '—'}</span>
-                  <span className="admin-table__sub">{allListings.filter((l: any) => l.hostId === u.id).length}</span>
+                  <span className="admin-table__sub">{allListings.filter((l: any) => l.hostId === u.id || l.host?.id === u.id).length}</span>
                   <button className="admin-btn admin-btn--ban" onClick={() => { if (confirm(`Remove ${u.name}?`)) deleteUser.mutate(u.id) }} disabled={deleteUser.isPending}>Remove</button>
                 </div>
               ))}
@@ -158,7 +162,7 @@ export function AdminDashboard() {
                   </div>
                   <span className="admin-table__sub">{u.email}</span>
                   <span className="admin-table__sub">{u.phone ?? '—'}</span>
-                  <span className="admin-table__sub">{allBookings.filter((b: any) => b.guestId === u.id).length}</span>
+                  <span className="admin-table__sub">{allBookings.filter((b: any) => b.guestId === u.id || b.guest?.id === u.id).length}</span>
                   <button className="admin-btn admin-btn--ban" onClick={() => { if (confirm(`Remove ${u.name}?`)) deleteUser.mutate(u.id) }} disabled={deleteUser.isPending}>Remove</button>
                 </div>
               ))}
@@ -175,12 +179,12 @@ export function AdminDashboard() {
               {allListings.map((l: any) => (
                 <div key={l.id} className="admin-table__row" style={{ gridTemplateColumns: '2fr 1.5fr 1fr 120px' }}>
                   <div className="admin-table__listing">
-                    <img src={l.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=80&h=60&fit=crop'} alt="" className="admin-table__img" />
+                    <img src={l.photos?.[0]?.url ?? '/placeholder.svg'} alt="" className="admin-table__img" />
                     <div><p className="admin-table__name">{l.title}</p><p className="admin-table__sub">{l.location}</p></div>
                   </div>
                   <div>
-                    <p className="admin-table__name">{l.host?.name ?? '—'}</p>
-                    <p className="admin-table__sub">{l.host?.email ?? ''}</p>
+                    <p className="admin-table__name">{l.host?.name ?? usersById.get(l.hostId)?.name ?? '—'}</p>
+                    <p className="admin-table__sub">{l.host?.email ?? usersById.get(l.hostId)?.email ?? ''}</p>
                   </div>
                   <span className="admin-table__sub">{numeral(l.pricePerNight).format('$0,0')}/night</span>
                   <button className="admin-btn admin-btn--reject" onClick={() => { if (confirm('Delete listing?')) deleteListing.mutate(l.id) }} disabled={deleteListing.isPending}>Delete</button>
@@ -198,7 +202,7 @@ export function AdminDashboard() {
               </div>
               {allBookings.map((b: any) => (
                 <div key={b.id} className="admin-table__row" style={{ gridTemplateColumns: '1.5fr 1.5fr 2fr 1fr 1fr 100px' }}>
-                  <span className="admin-table__sub">{b.guest?.name ?? '—'}</span>
+                  <span className="admin-table__sub">{b.guest?.name ?? usersById.get(b.guestId)?.name ?? '—'}</span>
                   <span className="admin-table__sub">{b.listing?.title ?? '—'}</span>
                   <span className="admin-table__sub">{dayjs(b.checkIn).format('MMM D')} — {dayjs(b.checkOut).format('MMM D')}</span>
                   <span className="admin-table__sub">{numeral(b.totalPrice).format('$0,0')}</span>
@@ -233,7 +237,7 @@ export function AdminDashboard() {
             ) : (
               <div className="admin-guests-list">
                 {guests.map((u: any) => {
-                  const userBookings = allBookings.filter((b: any) => b.guestId === u.id)
+                  const userBookings = allBookings.filter((b: any) => b.guestId === u.id || b.guest?.id === u.id)
                   return (
                     <div key={u.id} className="admin-guest-block">
                       <div className="admin-guest-header">
@@ -296,7 +300,7 @@ export function AdminDashboard() {
             ) : (
               <div className="admin-guests-list">
                 {hosts.map((u: any) => {
-                  const hostListings = allListings.filter((l: any) => l.hostId === u.id)
+                  const hostListings = allListings.filter((l: any) => l.hostId === u.id || l.host?.id === u.id)
                   return (
                     <div key={u.id} className="admin-guest-block">
                       <div className="admin-guest-header">
@@ -316,7 +320,7 @@ export function AdminDashboard() {
                         <div className="admin-host-listings">
                           {hostListings.map((l: any) => (
                             <div key={l.id} className="admin-listing-row">
-                              <img src={l.photos?.[0]?.url ?? 'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=80&h=60&fit=crop'} alt="" className="admin-listing-img" />
+                              <img src={l.photos?.[0]?.url ?? '/placeholder.svg'} alt="" className="admin-listing-img" />
                               <div style={{ flex: 1 }}>
                                 <p style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-dark)' }}>{l.title}</p>
                                 <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{l.location} · {l.type} · {numeral(l.pricePerNight).format('$0,0')}/night</p>

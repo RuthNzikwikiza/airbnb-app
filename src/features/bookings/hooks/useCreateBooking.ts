@@ -4,15 +4,16 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
 interface BookingPayload {
-  listingId: number
+  listingId: string
   checkIn: string
   checkOut: string
   guests: number
+  totalPrice?: number
 }
 
 interface Booking {
   id: string
-  listingId: number
+  listingId: string
   guestId: string
   checkIn: string
   checkOut: string

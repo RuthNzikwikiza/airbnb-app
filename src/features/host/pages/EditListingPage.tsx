@@ -22,6 +22,32 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
+async function uploadListingPhotos(
+  path: string,
+  files: File[],
+  setUploadStatus: (status: string | null) => void,
+  setUploadProgress: (progress: number) => void
+) {
+  setUploadStatus('Uploading photos...')
+  setUploadProgress(0)
+
+  const formData = new FormData()
+
+  files.forEach((file) => {
+    formData.append('photos', file, file.name)
+  })
+
+  try {
+    await api.upload(path, formData)
+
+    setUploadProgress(100)
+    setUploadStatus('Photos uploaded successfully')
+  } catch (error) {
+    console.error(error)
+    setUploadStatus('Upload failed')
+    throw error
+  }
+}
 export function EditListingPage() {
   const { id } = useParams<{ id: string }>()
   const { data: listing, isLoading } = useListing(id)
@@ -29,6 +55,9 @@ export function EditListingPage() {
   const queryClient = useQueryClient()
   const [newPhotos, setNewPhotos] = useState<File[]>([])
   const [newPreviews, setNewPreviews] = useState<string[]>([])
+
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<number>(0)
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -45,16 +74,20 @@ export function EditListingPage() {
 
   const updateListing = useMutation({
     mutationFn: async (data: FormData) => {
+      setUploadStatus('Updating listing...')
+      setUploadProgress(10)
+
       await api.put(`/api/v1/listings/${id}`, {
         ...data,
         amenities: data.amenities ? data.amenities.split(',').map(a => a.trim()).filter(Boolean) : [],
       })
-      // Upload new photos
-      for (const photo of newPhotos) {
-        const formData = new FormData()
-        formData.append('photo', photo)
-        await api.upload(`/api/v1/listings/${id}/photos`, formData).catch(() => {})
+
+      if (newPhotos.length > 0) {
+        await uploadListingPhotos(`/api/v1/listings/${id}/photos`, newPhotos, setUploadStatus, setUploadProgress)
       }
+
+      setUploadProgress(100)
+      setUploadStatus('Listing updated successfully')
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['listings'] })
@@ -62,7 +95,10 @@ export function EditListingPage() {
       toast('Listing updated!')
       navigate('/dashboard')
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      toast.error(e.message)
+      setUploadStatus(e.message)
+    },
   })
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -92,13 +128,13 @@ export function EditListingPage() {
         <div className="create-listing-section">
           <h2>Photos</h2>
           <div className="create-listing-photos">
-            {existingPhotos.map((p, i) => (
+            {existingPhotos.map((p: any, i: number) => (
               <div key={p.id} className="create-listing-photo-wrap">
                 <img src={p.url} alt={`Photo ${i + 1}`} className="create-listing-photo" />
                 {i === 0 && <span className="create-listing-photo-main">Main</span>}
               </div>
             ))}
-            {newPreviews.map((p, i) => (
+            {newPreviews.map((p: string, i: number) => (
               <div key={`new-${i}`} className="create-listing-photo-wrap">
                 <img src={p} alt={`New ${i + 1}`} className="create-listing-photo" />
                 <span className="create-listing-photo-main" style={{ background: '#16a34a' }}>New</span>
@@ -111,6 +147,14 @@ export function EditListingPage() {
               </label>
             )}
           </div>
+          {uploadStatus && (
+            <div className="create-listing-upload-status">
+              <p>{uploadStatus}</p>
+              {uploadProgress > 0 && (
+                <progress value={uploadProgress} max={100}>{uploadProgress}%</progress>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Basic info */}

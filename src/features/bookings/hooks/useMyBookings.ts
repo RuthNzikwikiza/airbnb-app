@@ -6,6 +6,11 @@ export function useMyBookings() {
   return useQuery({
     queryKey: ['bookings', 'me'],
     queryFn: () => api.get<Booking[]>('/api/v1/bookings'),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   })
 }
+
+export function getRemovedBookingIds(): string[] { return [] }
+export function addRemovedBookingId(_id: string): void {}

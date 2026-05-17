@@ -9,7 +9,11 @@ import type { DatesData, PersonalData, PaymentData } from '../../bookings/schema
 import { Spinner } from '../../../shared/components/Spinner'
 import dayjs from 'dayjs'
 import numeral from 'numeral'
+import { api } from '../../../lib/api'
+import toast from 'react-hot-toast'
 import './BookingFormPage.css'
+
+const PLACEHOLDER_IMAGE = '/placeholder.svg'
 
 type Step = 1 | 2 | 3 | 4
 
@@ -22,7 +26,6 @@ export function BookingFormPage() {
   const [step, setStep] = useState<Step>(1)
   const [datesData, setDatesData] = useState<DatesData | null>(null)
   const [personalData, setPersonalData] = useState<PersonalData | null>(null)
-  const [paymentData, setPaymentData] = useState<PaymentData | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
 
   const datesForm = useForm<DatesData>({ resolver: zodResolver(datesSchema) })
@@ -34,7 +37,9 @@ export function BookingFormPage() {
   const nights = datesData
     ? dayjs(datesData.checkOut).diff(dayjs(datesData.checkIn), 'day')
     : 0
-  const totalPrice = nights * listing.price
+  const nightlyPrice = listing.pricePerNight ?? 0
+  const totalPrice = nights * nightlyPrice
+  const img = listing.photos?.[0]?.url ?? PLACEHOLDER_IMAGE
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -46,13 +51,41 @@ export function BookingFormPage() {
     setPhotoPreview(URL.createObjectURL(file))
   }
 
-  function handleConfirm() {
+  async function handleConfirm() {
     if (!datesData || !listing) return
+
+    // Pre-flight availability check: try listing-specific bookings endpoint, fallback to global bookings
+    try {
+      let existing: any[] = []
+      try {
+        const resp = await api.get<any[]>(`/api/v1/listings/${listing.id}/bookings`)
+        existing = (resp as any).data ?? resp
+      } catch {
+        const resp = await api.get<any[]>('/api/v1/bookings?limit=500')
+        existing = (resp as any[] ?? []).filter(b => (b.listingId === listing.id || b.listing?.id === listing.id || String(b.listingId) === String(listing.id)))
+      }
+
+      const overlap = existing.some(b => {
+        if (!b.checkIn || !b.checkOut) return false
+        return b.status !== 'CANCELLED' && (
+          dayjs(datesData.checkIn).isBefore(dayjs(b.checkOut)) && dayjs(datesData.checkOut).isAfter(dayjs(b.checkIn))
+        )
+      })
+      if (overlap) {
+        toast.error('Selected dates are no longer available. Please choose different dates.')
+        setStep(1)
+        return
+      }
+    } catch (e) {
+      // ignore availability check failure and proceed
+    }
+
     createBooking.mutate({
       listingId: listing.id,
       checkIn: datesData.checkIn,
       checkOut: datesData.checkOut,
       guests: datesData.guests,
+      totalPrice,
     })
   }
 
@@ -69,12 +102,12 @@ export function BookingFormPage() {
 
       <div className="booking-form-wrap">
         <div className="booking-listing-summary">
-          <img src={listing.img} alt={listing.title} className="booking-listing-summary__img" />
+          <img src={img} alt={listing.title} className="booking-listing-summary__img" />
           <div>
             <h3>{listing.title}</h3>
             <p>{listing.location}</p>
             <p className="booking-listing-summary__price">
-              {numeral(listing.price).format('$0,0')} / night
+              {numeral(nightlyPrice).format('$0,0')} / night
             </p>
           </div>
         </div>
@@ -135,7 +168,7 @@ export function BookingFormPage() {
 
         {/* Step 3 — Payment */}
         {step === 3 && (
-          <form className="booking-step" onSubmit={paymentForm.handleSubmit((data) => { setPaymentData(data); setStep(4) })}>
+          <form className="booking-step" onSubmit={paymentForm.handleSubmit(() => { setStep(4) })}>
             <h2>Payment details</h2>
             <p className="booking-mock-note">This is a mock payment — no real charge will occur.</p>
             <div className="booking-field">

@@ -1,12 +1,14 @@
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useListings } from '../hooks/useListings'
+import { useAuth } from '../../auth/context/AuthContext'
 import { ListingCard } from '../components/ListingCard'
 import { SearchBar } from '../components/SearchBar'
 import { SavedListings } from '../components/SavedListings'
 import { Spinner } from '../../../shared/components/Spinner'
 import { FaThLarge, FaList, FaHeart } from 'react-icons/fa'
 import { useQuery } from '@tanstack/react-query'
+import { getSavedListingIds } from '../../../lib/savedListingsStorage'
 import clsx from 'clsx'
 import './ListingsPage.css'
 
@@ -20,6 +22,7 @@ interface SearchParams {
 
 export function ListingsPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [gridView, setGridView] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const [searchParams, setSearchParams] = useState<SearchParams>({
@@ -29,9 +32,13 @@ export function ListingsPage() {
   const { data, isLoading, isError, error, refetch, isFetching } = useListings(searchParams)
   const listings = data?.data ?? []
 
+  const hasActiveFilters = Boolean(
+    searchParams.search || searchParams.type || searchParams.minPrice !== undefined || searchParams.maxPrice !== undefined || searchParams.guests !== undefined
+  )
+
   const { data: saved = [] } = useQuery<string[]>({
-    queryKey: ['saved'],
-    queryFn: () => JSON.parse(localStorage.getItem('zuri_saved') ?? '[]'),
+    queryKey: ['saved', user?.id],
+    queryFn: () => getSavedListingIds(user?.id),
     staleTime: Infinity,
   })
 
@@ -43,7 +50,7 @@ export function ListingsPage() {
 
   if (isError) return (
     <div className="listings-error">
-      <p className="listings-error__icon">⚠️</p>
+      <p className="listings-error__icon"></p>
       <h3>Failed to load listings</h3>
       <p>{(error as Error).message}</p>
       <button className="listings-error__btn" onClick={() => refetch()}>Try again</button>
@@ -53,7 +60,7 @@ export function ListingsPage() {
   return (
     <div className="listings-page">
       {isFetching && !isLoading && (
-        <div className="listings-refetching">Refreshing...</div>
+        <div className="listings-refetching">{hasActiveFilters ? 'Searching...' : 'Refreshing...'}</div>
       )}
 
       <div className="listings-header">
